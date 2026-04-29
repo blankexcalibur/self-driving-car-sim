@@ -1,0 +1,9 @@
+__pycache__/
+.venv/
+.env
+*.pth
+sim_config.json
+.vscode/
+.pytest_cache/
+htmlcov/
+*.egg-info/

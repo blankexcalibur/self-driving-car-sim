@@ -1,83 +1,79 @@
+"""
+Road module — straight-road geometry, borders, and lane layout.
+
+The project now supports a single road type: a straight three-lane road with
+fixed vertical borders. The `map_type` argument is retained only so older
+config files do not crash, but any value is normalised to `"straight"`.
+"""
+
 import pygame
-import math
+
 
 class Road:
-    def __init__(self, x, width, lane_count=3, map_type="straight"):
+    def __init__(self, x: float, width: float, lane_count: int = 3,
+                 map_type: str = "straight") -> None:
+        if map_type != "straight":
+            print(f"[ROAD] Unsupported map_type '{map_type}', using 'straight'.")
+
         self.x = x
         self.width = width
         self.lane_count = lane_count
-        self.map_type = map_type
+        self.map_type = "straight"
         self.left = x - width / 2
         self.right = x + width / 2
-        # Borders for collision
-        if map_type == "curved":
-            # Example: simple sine wave curve for demonstration
-            self.curve_amplitude = 100
-            self.curve_frequency = 0.002
-            self.borders = self._generate_curved_borders()
-        elif map_type == "random":
-            # Example: random lane center offsets
-            self.random_offsets = [math.sin(i * 0.5) * 80 for i in range(100)]
-            self.borders = self._generate_random_borders()
-        else:
-            self.borders = [
-                [(self.left, -1000000), (self.left, 1000000)],
-                [(self.right, -1000000), (self.right, 1000000)]
-            ]
+        self.borders = [
+            [(self.left, -1000000), (self.left, 1000000)],
+            [(self.right, -1000000), (self.right, 1000000)],
+        ]
+        self.border_buckets: None = None
 
-    def _generate_curved_borders(self):
-        # Generate left/right borders as sine waves
-        borders = []
-        for side in [self.left, self.right]:
-            border = []
-            for y in range(-1000, 1000, 20):
-                x = side + math.sin(y * self.curve_frequency) * self.curve_amplitude
-                border.append((x, y))
-            borders.append(border)
-        return borders
+    def get_nearby_segments(self, border_idx: int, y: float,
+                            radius: float) -> list[tuple]:
+        """Return the single straight border segment for compatibility."""
+        _ = (y, radius)
+        border = self.borders[border_idx]
+        return [(border[0], border[1])]
 
-    def _generate_random_borders(self):
-        # Generate borders with random offsets
-        borders = []
-        for side in [self.left, self.right]:
-            border = []
-            for i, y in enumerate(range(-1000, 1000, 20)):
-                offset = self.random_offsets[i % len(self.random_offsets)]
-                x = side + offset
-                border.append((x, y))
-            borders.append(border)
-        return borders
-
-    def get_lane_center(self, lane_index, y=0):
+    def get_lane_center(self, lane_index: int, y: float = 0) -> float:
+        _ = y
         lane_width = self.width / self.lane_count
-        center_x = self.left + lane_width / 2 + lane_index * lane_width
-        if self.map_type == "curved":
-            center_x += math.sin(y * self.curve_frequency) * self.curve_amplitude
-        elif self.map_type == "random":
-            idx = int((y + 1000) // 20) % len(self.random_offsets)
-            center_x += self.random_offsets[idx]
-        return center_x
+        return self.left + lane_width / 2 + lane_index * lane_width
 
-    def draw(self, screen, offset):
-        # Draw road surface
-        pygame.draw.rect(screen, (100, 100, 100), (self.left, 0, self.width, 800))
-        # Draw lane markings at every lane boundary (not just center/right)
+    def get_marking_x(self, lane_index: int, y: float) -> float:
+        """Return the x position of the lane marking to the right of a lane."""
+        _ = y
+        lane_width = self.width / self.lane_count
+        return self.left + lane_index * lane_width
+
+    def draw(self, screen: "pygame.Surface", offset: float) -> None:
+        screen_h = screen.get_height()
+
+        ASPHALT = (50, 50, 55)
+        CURB = (180, 180, 170)
+        LANE_DASH = (200, 200, 200)
+        BORDER_CLR = (180, 180, 170)
+
+        pygame.draw.rect(screen, CURB, (self.left - 4, 0, self.width + 8, screen_h))
+        pygame.draw.rect(screen, ASPHALT, (self.left, 0, self.width, screen_h))
+
+        lane_width = self.width / self.lane_count
         dash_height = 40
         gap_height = 40
-        lane_width = self.width / self.lane_count
         for i in range(self.lane_count + 1):
             x = self.left + i * lane_width
-            # Don't draw solid borders (left/right) as dashed
             if i == 0 or i == self.lane_count:
-                pygame.draw.line(screen, (255, 255, 255), (x, 0), (x, 800), 10)
-            else:
-                for y in range(-1000, 1000, dash_height + gap_height):
-                    pygame.draw.line(screen, (255, 255, 255),
-                                     (x, y + (offset % (dash_height + gap_height))),
-                                     (x, y + dash_height + (offset % (dash_height + gap_height))), 5)
-        # Draw borders (for curved/random)
-        for border in self.borders:
-            for i in range(len(border) - 1):
-                pygame.draw.line(screen, (255, 255, 255),
-                                 (border[i][0], border[i][1] + offset),
-                                 (border[i+1][0], border[i+1][1] + offset), 10)
+                pygame.draw.line(screen, BORDER_CLR, (x, 0), (x, screen_h), 4)
+                continue
+
+            period = dash_height + gap_height
+            start_y = -((-offset) % period)
+            y = start_y
+            while y < screen_h:
+                pygame.draw.line(
+                    screen,
+                    LANE_DASH,
+                    (x, y),
+                    (x, min(y + dash_height, screen_h)),
+                    3,
+                )
+                y += period
